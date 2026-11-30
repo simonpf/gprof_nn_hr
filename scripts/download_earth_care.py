@@ -30,8 +30,8 @@ from tqdm import tqdm
 LOGGER = logging.getLogger(__file__)
 
 PRODUCTS = {
-    "l2b_ac__tc_": l2b_ac__tc_,
-    "l2b_acm_cap": l2b_acm_cap,
+    #"l2b_ac__tc_": l2b_ac__tc_,
+    #"l2b_acm_cap": l2b_acm_cap,
     "l2b_acm_clp": l2b_acm_clp,
 }
 
@@ -130,6 +130,7 @@ def find_files(product, year, month, n_retries):
     recs = {}
     failed_days = []
     n_days = calendar.monthrange(year, month)[1]
+    n_days = 1
     for day in range(1, n_days + 1):
         start = datetime(year, month, day)
         try:
@@ -170,7 +171,7 @@ def download_file(rec, destination, n_retries):
 
     for attempt in range(n_retries + 1):
         try:
-            rec.download(destination=destination)
+            rec.get(destination=destination)
             LOGGER.debug("Downloaded %s.", path)
             return path
         except Exception:

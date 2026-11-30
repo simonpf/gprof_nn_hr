@@ -7,7 +7,10 @@ name = "gprof_nn_hr"
 version = "0.1.0"
 description = "A high-resolution version of the GPROF precipitation retrieval algorithm."
 #requires-python = ">=3.14"
-dependencies = []
+dependencies = ["click"]
+
+[project.scripts]
+"gprof_nn_hr" = "gprof_nn_hr.cli:gprof_nn_hr"
 
 [tool.poetry]
 packages = [{ include = "gprof_nn_hr", from = "src" }]
