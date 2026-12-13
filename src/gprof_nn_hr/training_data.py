@@ -19,7 +19,7 @@ from pansat.catalog.index import find_matches
 from tqdm import tqdm
 import xarray as xr
 
-from . import input_sensors, reference_sensors
+from . import input_sensors, reference_sensors, merged_ir
 from gprof_nn_hr.utils import extract_scenes
 
 
@@ -73,6 +73,9 @@ def extract_training_data(
                 mtch
             )
             continue
+
+        collocation = merged_ir.add_merged_ir(collocation)
+
 
         scenes = extract_scenes(
             collocation,

@@ -275,7 +275,9 @@ def load_gmi_observations(data: xr.Dataset) -> xr.Dataset:
     """
     n_scans = data.scans.size
     scans_u = np.linspace(0, n_scans - 1, 3 * n_scans - 2)
-    data = data.interp(scans=scans_u)
+    scan_time = data.scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    data = data.reset_coords(("scan_time",)).interp(scans=scans_u)
+    data["scan_time"] = scan_time.astype("datetime64[ns]")
 
     shape = data["tbs_s1"].data.shape[:2]
     tbs = np.nan * np.zeros((15,) + shape, dtype="float32")
@@ -288,6 +290,7 @@ def load_gmi_observations(data: xr.Dataset) -> xr.Dataset:
     data = {
         "latitude": (("scans", "pixels"), data.latitude_s1.data),
         "longitude": (("scans", "pixels"), data.longitude_s1.data),
+        "scan_time": (("scans",  data.scan_time.data)),
         "tbs": (("channels", "scans", "pixels"), tbs),
         "eia": (("channels", "scans", "pixels"), eia),
     }

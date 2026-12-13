@@ -107,10 +107,16 @@ def load_combined_target_data(
     input_swath = SwathDefinition(lons=input_obs.longitude.data, lats=input_obs.latitude.data)
     slc_data = slc_data.drop_vars(("latitude", "longitude", "scan_time"))
 
+    surface_precip_tot = cmb_data["estim_surf_precip_tot_rate"]
+    surface_rain = cmb_data["estim_surf_precip_liq_rate"]
+    surface_snow = surface_precip_tot - surface_rain
+
     data = xr.Dataset({
         "latitude": cmb_data["latitude"],
         "longitude": cmb_data["longitude"],
-        "surface_precip": cmb_data["estim_surf_precip_tot_rate"],
+        "surface_precip": surface_precip_tot,
+        "surface_rain": surface_rain,
+        "surface_snow": surface_snow,
         "precipitation_type": cmb_data["precipitationType"].astype(np.float32),
         "rain_water_content": rwc,
         "snow_water_content": swc,
