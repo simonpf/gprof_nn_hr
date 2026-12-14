@@ -192,8 +192,7 @@ def load_earth_care_target_data(
 
     cap_vars = [
         "rain_rate", "snowfall_rate", "ice_water_content", "rain_water_content",
-        "liquid_water_content", "snowfall_rate", "temperature", "quality_status",
-        "convergence_status"
+        "liquid_water_content", "snowfall_rate",
     ]
     for cap_var in cap_vars:
         ec_data[cap_var] = cap_data[cap_var]
