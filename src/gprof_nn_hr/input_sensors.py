@@ -276,6 +276,7 @@ def load_gmi_observations(data: xr.Dataset) -> xr.Dataset:
     n_scans = data.scans.size
     scans_u = np.linspace(0, n_scans - 1, 3 * n_scans - 2)
     scan_time = data.scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
     data = data.reset_coords(("scan_time",)).interp(scans=scans_u)
     data["scan_time"] = scan_time.astype("datetime64[ns]")
 
@@ -330,11 +331,14 @@ def load_ssmis_observations(data: xr.Dataset) -> xr.Dataset:
     data = data.interp(pixels_s3=pixels_u)
     data = data.interp(pixels_s4=pixels_u)
 
+    scan_time = data.scan_time
     data =  remap_swaths(data, target_swath=4)
 
     n_scans = data.scans.size
     scans_u = np.linspace(0, n_scans - 1, 2 * n_scans - 1)
     data = data.interp(scans=scans_u)
+    scan_time = scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
 
     shape = data["tbs_s1"].data.shape[:2]
     tbs = np.nan * np.zeros((15,) + shape, dtype="float32")
@@ -349,6 +353,7 @@ def load_ssmis_observations(data: xr.Dataset) -> xr.Dataset:
         "longitude": (("scans", "pixels"), data.longitude.data),
         "tbs": (("channels", "scans", "pixels"), tbs),
         "eia": (("channels", "scans", "pixels"), eia),
+        "scan_time": (("scans", scan_time.data)),
     }
     return xr.Dataset(data)
 
@@ -392,7 +397,6 @@ def load_amsr2_observations(data: xr.Dataset) -> xr.Dataset:
     a_swath = data[["latitude_s5", "longitude_s5", "tbs_s5", "incidence_angle_s5"]]
     lons = a_swath.longitude_s5.data
     lats = a_swath.latitude_s5.data
-
     lons_c = 0.5 * (lons[1:] + lons[:-1])
     lats_c = 0.5 * (lats[1:] + lats[:-1])
     swath = SwathDefinition(lons_c, lats_c)
@@ -402,6 +406,11 @@ def load_amsr2_observations(data: xr.Dataset) -> xr.Dataset:
         latitude_s6="latitude"
     )
     b_swath = resample_data(b_swath, swath, radius_of_influence=10e3)
+
+    scan_time = data.scan_time
+    scans_u = np.linspace(0, data.scans.size, 2 * data.scans.size - 1)
+    scan_time = scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
 
     lons_h = np.zeros((lons.shape[0] * 2 - 1,) + lons.shape[1:])
     lons_h[::2] = lons
@@ -446,7 +455,9 @@ def load_amsr2_observations(data: xr.Dataset) -> xr.Dataset:
         "longitude": (("scans", "pixels"), data_r.longitude.data),
         "tbs": (("channels", "scans", "pixels"), tbs),
         "eia": (("channels", "scans", "pixels"), eia),
+        "scan_time": (("scans",), scan_time.data)
     }
+
     return xr.Dataset(data)
 
 

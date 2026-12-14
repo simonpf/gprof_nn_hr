@@ -57,7 +57,6 @@ def add_merged_ir(dataset: xr.Dataset) -> xr.Dataset:
         )
         return dataset
     ir_files = set([granule.file_record.local_path for granule in granules])
-    print("IR _FILES :: ", ir_files)
 
     valid_lats = lat.data[np.isfinite(lat.data)]
     valid_lons = lon.data[np.isfinite(lon.data)]
@@ -76,6 +75,16 @@ def add_merged_ir(dataset: xr.Dataset) -> xr.Dataset:
             lat_ir = ir_data.lat.data
             lon_ir = ir_data.lon.data
             lat_mask = (lat_min <= lat_ir) * (lat_ir <= lat_max)
+
+            # Collocation might be outside of lat range.
+            if not lat_mask.any():
+                tbs_ir = np.nan * np.zeros(
+                    (dataset.scans.size, dataset.pixels.size),
+                    dtype=np.float32
+                )
+                dataset["tbs_ir"] = (("scans", "pixels"), tbs_ir)
+                return dataset
+
             lat_start, lat_end = np.where(lat_mask)[0][[0, -1]]
             lon_mask = (lon_min <= lon_ir) * (lon_ir <= lon_max)
             lon_start, lon_end = np.where(lon_mask)[0][[0, -1]]

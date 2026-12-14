@@ -47,6 +47,38 @@ def great_circle_distance(
     return R * c
 
 
+def get_lowest_clutter_free_bin(data: xr.Dataset) -> np.ndarray:
+    """
+    Determine the index of the lowest clutter-free bin.
+
+    Args:
+        data: An xarray.Dataset containing the synergetic hydrometeor
+            type classification.
+
+    Return:
+        A xarray.DataArray containing the index of the lowest clutter-free bin.
+    """
+    mask = data.cpr_detection.data
+    valid = np.flip(~np.isin(mask, [0, -1, 9, 10, 11, 12]), -1)
+    inds = []
+    for ind in range(valid.shape[0]):
+        locs = np.where(valid[ind])[0]
+        if 0 < len(locs):
+            inds.append(np.min(locs))
+        else:
+            inds.append(-1)
+
+    inds = np.array(inds)
+    invalid = inds < 0
+    inds = data.range_bins.size - 1 - np.array(inds)
+    inds[invalid] = -1
+
+    return xr.DataArray(
+        inds,
+        dims=("rays",)
+    )
+
+
 def extract_scenes(
         data: xr.Dataset,
         n_scans: int = 128,
@@ -329,3 +361,37 @@ def get_type_lowest_clutter_free_bin(data: xr.Dataset):
         data.synergetic_detection.data[rays, lcb],
         -1
     )
+
+
+def get_surface_snow(data: xr.Dataset):
+    """
+    Get surface snow including no snow.
+
+    Args:
+        data: The xarray.Dataset containing the EarthCARE input data.
+
+    Return:
+        A numpy array containing the near-surface snowfall rate.
+    """
+    htype = data.synergetic_detection[{"range_bins": data.lowest_clutter_free_bin}]
+    htype = htype.astype(np.float32)
+    htype[data.lowest_clutter_free_bin < 0] = np.nan
+    snow = data.snowfall_rate[{"range_bins": data.lowest_clutter_free_bin}] * 3.6e3
+    return snow
+
+
+def get_surface_rain(data: xr.Dataset):
+    """
+    Get liquid surface precip.
+
+    Args:
+        data: The xarray.Dataset containing the EarthCARE input data.
+
+    Return:
+        A numpy array containing the near-surface rainfall rate.
+    """
+    htype = data.synergetic_detection[{"range_bins": data.lowest_clutter_free_bin}]
+    htype = htype.astype(np.float32)
+    htype[data.lowest_clutter_free_bin < 0] = np.nan
+    rain = data.rain_rate[{"range_bins": data.lowest_clutter_free_bin}] * 3.6e3
+    return rain

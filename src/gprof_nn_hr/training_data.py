@@ -67,8 +67,8 @@ def extract_training_data(
             input_obs = input_sensor.load_observations(input_data)
             ref_granule = merge_granules(list(ref_granules))[0]
             collocation = reference_sensor.load_targets(ref_granule, input_obs)
-        except (ValueError, RuntimeError):
-            LOGGER.info(
+        except (ValueError, RuntimeError) as exc:
+            LOGGER.exception(
                 "Encounterred an error when processing match %s",
                 mtch
             )
