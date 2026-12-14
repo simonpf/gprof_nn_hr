@@ -493,6 +493,11 @@ def load_amsr3_observations(data: xr.Dataset) -> xr.Dataset:
     lats_c = 0.5 * (lats[1:] + lats[:-1])
     swath = SwathDefinition(lons_c, lats_c)
 
+    scan_time = data.scan_time
+    scans_u = np.linspace(0, data.scans.size, 2 * data.scans.size - 1)
+    scan_time = scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
+
     b_swath = data[["latitude_s7", "longitude_s7", "tbs_s7", "incidence_angle_s7"]].rename(
         longitude_s7="longitude",
         latitude_s7="latitude"
@@ -542,6 +547,7 @@ def load_amsr3_observations(data: xr.Dataset) -> xr.Dataset:
         "longitude": (("scans", "pixels"), data_r.longitude.data),
         "tbs": (("channels", "scans", "pixels"), tbs),
         "eia": (("channels", "scans", "pixels"), eia),
+        "scan_time": (("scans",), scan_time)
     }
 
     return xr.Dataset(data)
