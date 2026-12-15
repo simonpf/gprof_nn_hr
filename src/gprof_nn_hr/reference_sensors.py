@@ -128,6 +128,7 @@ def load_combined_target_data(
     data = xr.Dataset({
         "latitude": cmb_data["latitude"],
         "longitude": cmb_data["longitude"],
+        "time": cmb_data["scan_time"],
         "surface_precip": surface_precip_tot,
         "surface_rain": surface_rain,
         "surface_snow": surface_snow,
@@ -144,6 +145,9 @@ def load_combined_target_data(
         radius_of_influence=5e3,
         new_dims=("scans", "pixels")
     )
+
+    time_diff = np.abs(data_r.time - input_obs.scan_time)
+    data_r = data_r.where(time_diff < np.timedelta64(15, "m"))
 
     data = xr.merge((input_obs, data_r))
     return data
