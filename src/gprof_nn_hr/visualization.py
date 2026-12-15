@@ -778,3 +778,97 @@ def plot_cumulative_by_htype(
         fontsize=11, x=0.01, ha="left",
     )
     return fig, axs
+
+
+#: Color of the collocation bounding boxes (categorical slot 1).
+BOX_COLOR = "#257de0"
+
+
+def _box_polygons(stats: xr.Dataset) -> list:
+    """
+    Corner coordinates of the bounding boxes of the scenes in a statistics dataset.
+
+    Boxes crossing the antimeridian (longitude_min > longitude_max) are split into
+    one box on each side.
+    """
+    polygons = []
+    lon_min = stats["longitude_min"].data
+    lon_max = stats["longitude_max"].data
+    lat_min = stats["latitude_min"].data
+    lat_max = stats["latitude_max"].data
+    valid = np.isfinite(lon_min) & np.isfinite(lat_min)
+    for x0, x1, y0, y1 in zip(lon_min[valid], lon_max[valid], lat_min[valid], lat_max[valid]):
+        spans = [(x0, x1)] if x0 <= x1 else [(x0, 180.0), (-180.0, x1)]
+        for left, right in spans:
+            polygons.append([(left, y0), (right, y0), (right, y1), (left, y1)])
+    return polygons
+
+
+def plot_collocation_boxes(
+        stats: Dict[str, xr.Dataset],
+        extent: Optional[Tuple[float, float, float, float]] = None,
+        ncols: int = 2,
+        color: str = BOX_COLOR,
+        show_centers: bool = True,
+) -> Tuple[plt.Figure, np.ndarray]:
+    """
+    Map the bounding boxes of the training scenes of each subset.
+
+    Draws one map panel per subset, so boxes of different subsets never need to be
+    told apart by color. Boxes are drawn as thin outlines with a light, translucent
+    fill, so that regions sampled by many scenes appear darker.
+
+    Args:
+        stats: A dict mapping subset names to the statistics datasets returned by
+            'GPROFNNHRDataset.calculate_statistics'.
+        extent: The map extent (lon_min, lon_max, lat_min, lat_max). Defaults to
+            the whole globe.
+        ncols: The number of panel columns.
+        color: The color of the boxes and center markers.
+        show_centers: Whether to mark the central pixel of each scene.
+
+    Return:
+        A tuple (fig, axs) containing the figure and the array of map axes. Unused
+        panels are removed.
+    """
+    import cartopy.crs as ccrs
+    import cartopy.feature as cfeature
+    from matplotlib.collections import PolyCollection
+
+    subsets = list(stats)
+    if len(subsets) == 0:
+        raise ValueError("No subsets to plot.")
+    ncols = min(ncols, len(subsets))
+    nrows = int(np.ceil(len(subsets) / ncols))
+    crs = ccrs.PlateCarree()
+    fig, axs = plt.subplots(
+        nrows, ncols, figsize=(5.5 * ncols, 3.2 * nrows), squeeze=False,
+        subplot_kw={"projection": crs}, layout="constrained",
+    )
+    for ax, subset in zip(axs.flat, subsets):
+        data = stats[subset]
+        polygons = _box_polygons(data)
+        if polygons:
+            ax.add_collection(PolyCollection(
+                polygons, facecolors=color, edgecolors=color, alpha=0.15,
+                linewidths=0.6, transform=crs,
+            ))
+        if show_centers:
+            ax.scatter(
+                data["longitude_center"], data["latitude_center"], s=4, color=color,
+                linewidths=0, transform=crs, zorder=3,
+            )
+        if extent is None:
+            ax.set_global()
+        else:
+            ax.set_extent(extent, crs=crs)
+        ax.coastlines(resolution="110m", linewidth=0.5, color="0.3")
+        ax.add_feature(cfeature.BORDERS, linewidth=0.3, edgecolor="0.6")
+        gl = ax.gridlines(draw_labels=True, linewidth=0.3, color="0.8")
+        gl.top_labels = False
+        gl.right_labels = False
+        n_scenes = int(data.sizes.get("files", 0))
+        ax.set_title(f"{subset} (n = {n_scenes:,} scenes)", loc="left", fontsize=10)
+    for ax in axs.flat[len(subsets):]:
+        ax.remove()
+    return fig, axs
