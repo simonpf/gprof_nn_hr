@@ -18,6 +18,10 @@ from pansat.products.satellite.gpm import (
     l1c_xcal2026v_gosatgw_amsr3_v08a,
     l1c_xcal2026v_gosatgw_amsr3_parv821
 )
+from pansat.products.satellite.noaa.gaasp import (
+    l1b_gaasp_gw1_amsr2,
+    l1b_gaasp_ggw_amsr3,
+)
 from pansat.utils import resample_data
 from pyresample import kd_tree
 from pyresample.geometry import SwathDefinition
@@ -79,6 +83,21 @@ SLOT_MAPS = {
         10: (8, 0),
         13: (9, 0),
         14: (9, 1),
+    },
+    "amsr3_noaa": {
+        0: (1, 0),
+        1: (1, 1),
+        2: (2, 0),
+        3: (2, 1),
+        4: (3, 0),
+        5: (3, 1),
+        6: (4, 0),
+        7: (4, 1),
+        8: (5, 0),
+        9: (5, 1),
+        10: (7, 0),
+        13: (8, 0),
+        14: (8, 1),
     },
 }
 
@@ -557,4 +576,91 @@ amsr3 = InputSensor(
     "amsr3",
     l1c_xcal2026v_gosatgw_amsr3_parv821,
     load_amsr3_observations
+)
+
+
+def load_amsr3_noaa_observations(data: xr.Dataset) -> xr.Dataset:
+    """
+    Read AMSR3 L1C observations, combines the 89 GHz A and B swaths and maps all
+    channels to the resulting combined 89 GHz channel.
+
+    Args:
+        data: The xarray.Dataset containing the loaded observations.
+
+    Return:
+        An xarray.Dataset containing the brightness temperatures and incidence
+        angles from all swaths mapped to the pixels of swath 8.
+    """
+    a_swath = data[["latitude_s5", "longitude_s5", "tbs_s5", "incidence_angle_s5"]]
+    lons = a_swath.longitude_s5.data
+    lats = a_swath.latitude_s5.data
+
+    lons_c = 0.5 * (lons[1:] + lons[:-1])
+    lats_c = 0.5 * (lats[1:] + lats[:-1])
+    swath = SwathDefinition(lons_c, lats_c)
+
+    scan_time = data.scan_time
+    scans_u = np.linspace(0, data.scans.size, 2 * data.scans.size - 1)
+    scan_time = scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
+
+    b_swath = data[["latitude_s6", "longitude_s6", "tbs_s6", "incidence_angle_s6"]].rename(
+        longitude_s6="longitude",
+        latitude_s6="latitude"
+    )
+    b_swath = resample_data(b_swath, swath, radius_of_influence=10e3)
+
+    lons_h = np.zeros((lons.shape[0] * 2 - 1,) + lons.shape[1:])
+    lons_h[::2] = lons
+    lons_h[1::2] = lons_c
+    lats_h = np.zeros_like(lons_h)
+    lats_h[::2] = lats
+    lats_h[1::2] = lats_c
+    tbs_h = np.zeros(lons_h.shape + (2,))
+    tbs_h[::2] = a_swath.tbs_s5.data
+    tbs_h[1::2] = b_swath.tbs_s6.data
+    eia_h = np.zeros(lons_h.shape)
+    eia_h[::2] = a_swath.incidence_angle_s5.data
+    eia_h[1::2] = b_swath.incidence_angle_s6.data
+
+    data = data.drop_vars((
+        "tbs_s5",
+        "incidence_angle_s5",
+        "latitude_s5",
+        "longitude_s5",
+        "tbs_s6",
+        "incidence_angle_s6",
+        "latitude_s6",
+        "longitude_s6"
+    ))
+    data["longitude_s5"] = (("scans_ref", "pixels_ref"), lons_h)
+    data["latitude_s5"] = (("scans_ref", "pixels_ref"), lats_h)
+    data["tbs_s5"] = (("scans_ref", "pixels_ref", "channels_ref"), tbs_h)
+    data["incidence_angle_s5"] = (("scans_ref", "pixels_ref"), eia_h)
+
+    data_r =  remap_swaths(data, target_swath=5)
+
+    shape = data_r["tbs_s1"].data.shape[:2]
+    tbs = np.nan * np.zeros((15,) + shape, dtype="float32")
+    eia = np.nan * np.zeros((15,) + shape, dtype="float32")
+
+    for slot, (swath, chan) in SLOT_MAPS["amsr3_noaa"].items():
+        tbs[slot] = data_r[f"tbs_s{swath}"][..., chan]
+        eia[slot] = data_r[f"incidence_angle_s{swath}"]
+
+    data = {
+        "latitude": (("scans", "pixels"), data_r.latitude.data),
+        "longitude": (("scans", "pixels"), data_r.longitude.data),
+        "tbs": (("channels", "scans", "pixels"), tbs),
+        "eia": (("channels", "scans", "pixels"), eia),
+        "scan_time": (("scans",), scan_time)
+    }
+
+    return xr.Dataset(data)
+
+
+amsr3_noaa = InputSensor(
+    "amsr3_noaa",
+    l1b_gaasp_ggw_amsr3,
+    load_amsr3_noaa_observations
 )
