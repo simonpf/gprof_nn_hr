@@ -213,15 +213,9 @@ def load_earth_care_target_data(
     lwc = cap_data.liquid_water_content.where(~invalid, 0.0)
     rwc = cap_data.rain_water_content.where(~invalid, 0.0)
 
-    raining = np.isin(htype_lowest, (2, 3, 5))
-    #rain = rain.where(raining, 0.0)
-
-    valid = ~((htype == -1).any("range_bins"))
-    iwc = iwc.where(valid)
-    lwc = lwc.where(valid)
-    rwc = rwc.where(valid)
-    rain = rain.where(valid)
-    snow = snow.where(valid)
+    precipitating = np.isin(htype_lowest, (2, 3, 5))
+    rain = rain.where(precipitating, 0.0)
+    snow = snow.where(precipitating, 0.0)
 
     height = cap_data.height
 
