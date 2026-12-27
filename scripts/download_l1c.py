@@ -180,7 +180,7 @@ def download_file(rec, destination, n_retries):
 
     for attempt in range(n_retries + 1):
         try:
-            return rec.get(destination=destination).local_path
+            return rec.get().local_path
         except Exception:
             path.unlink(missing_ok=True)
             if attempt == n_retries:

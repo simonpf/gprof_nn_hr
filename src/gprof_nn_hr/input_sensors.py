@@ -69,6 +69,18 @@ SLOT_MAPS = {
         8: (5, 0),
         9: (5, 1),
     },
+    "amsr2_noaa": {
+        0: (1, 0),
+        1: (1, 1),
+        2: (1, 2),
+        3: (1, 3),
+        4: (1, 4),
+        5: (1, 5),
+        6: (1, 6),
+        7: (1, 7),
+        8: (2, 0),
+        9: (2, 1),
+    },
     "amsr3": {
         0: (2, 0),
         1: (2, 1),
@@ -216,10 +228,10 @@ def remap_swaths(
         f"tbs_s{target_swath}": (
             ("scans", "pixels", f"channels_s{target_swath}"), data[f"tbs_s{target_swath}"].data
         ),
-        f"incidence_angle_s{target_swath}": (
-            ("scans", "pixels"), data[f"incidence_angle_s{target_swath}"].data
-        )
     }
+    eia_v = f"incidence_angle_s{target_swath}"
+    if eia_v in data:
+        remapped[eia_v] = (("scans", "pixels"), data[f"incidence_angle_s{target_swath}"].data)
 
     swaths = sorted(
         int(name[len("latitude_s"):])
@@ -233,7 +245,10 @@ def remap_swaths(
 
         lats = _mask_fill_values(data[f"latitude_s{swath}"].variable)
         lons = _mask_fill_values(data[f"longitude_s{swath}"].variable)
-        swath_vars = [f"tbs_s{swath}", f"incidence_angle_s{swath}"]
+        swath_vars = [f"tbs_s{swath}"]
+        if f"incidence_angle_s{swath}" in data:
+            swath_vars.append(f"incidence_angle_s{swath}")
+
         results = {
             name: np.full(lats_t.shape + data[name].shape[2:], np.nan, dtype=data[name].dtype)
             for name in swath_vars
@@ -487,6 +502,92 @@ amsr2 = InputSensor(
 )
 
 
+def load_amsr2_noaa_observations(data: xr.Dataset) -> xr.Dataset:
+    """
+    Read NOAA GAASP AMSR2 L1C observations, combines the 89 GHz A and B swaths and maps all
+    channels to the resulting combined 89 GHz channel.
+
+    Args:
+        data: The xarray.Dataset containing the loaded observations.
+
+    Return:
+        An xarray.Dataset containing the brightness temperatures and incidence
+        angles from all swaths mapped to the pixels of swath 8.
+    """
+    a_swath = data[["latitude_s2", "longitude_s2", "tbs_s2"]]
+    lons = a_swath.longitude_s2.data
+    lats = a_swath.latitude_s2.data
+    lons_c = 0.5 * (lons[1:] + lons[:-1])
+    lats_c = 0.5 * (lats[1:] + lats[:-1])
+    swath = SwathDefinition(lons_c, lats_c)
+
+    b_swath = data[["latitude_s3", "longitude_s3", "tbs_s3"]].rename(
+        longitude_s3="longitude",
+        latitude_s3="latitude"
+    )
+    b_swath = resample_data(b_swath, swath, radius_of_influence=10e3)
+
+    scan_time = data.scan_time
+    scans_u = np.linspace(0, data.scans.size, 2 * data.scans.size - 1)
+    scan_time = scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
+
+    lons_h = np.zeros((lons.shape[0] * 2 - 1,) + lons.shape[1:])
+    lons_h[::2] = lons
+    lons_h[1::2] = lons_c
+    lats_h = np.zeros_like(lons_h)
+    lats_h[::2] = lats
+    lats_h[1::2] = lats_c
+    tbs_h = np.zeros(lons_h.shape + (2,))
+    tbs_h[::2] = a_swath.tbs_s2.data
+    tbs_h[1::2] = b_swath.tbs_s3.data
+
+    data = data.drop_vars((
+        "tbs_s2",
+        "latitude_s2",
+        "longitude_s2",
+        "tbs_s3",
+        "latitude_s3",
+        "longitude_s3"
+    ))
+    data["longitude_s2"] = (("scans_ref", "pixels_ref"), lons_h)
+    data["latitude_s2"] = (("scans_ref", "pixels_ref"), lats_h)
+    data["tbs_s2"] = (("scans_ref", "pixels_ref", "channels_ref"), tbs_h)
+
+    data_r =  remap_swaths(data, target_swath=2)
+
+    swath = SwathDefinition(lons=data_r.longitude.data, lats=data_r.latitude.data)
+    data_eia = data[["longitude_s1", "latitude_s1", "incidence_angle"]].rename(
+        latitude_s1="latitude",
+        longitude_s1="longitude"
+    )
+    data_eia = resample_data(data_eia, swath, radius_of_influence=10e3)
+
+    shape = data_r["tbs_s1"].data.shape[:2]
+    tbs = np.nan * np.zeros((15,) + shape, dtype="float32")
+    eia = np.nan * np.zeros((15,) + shape, dtype="float32")
+
+    for slot, (swath, chan) in SLOT_MAPS["amsr2_noaa"].items():
+        tbs[slot] = data_r[f"tbs_s{swath}"][..., chan]
+    eia[:] = data_eia["incidence_angle"].data[:]
+
+    data = {
+        "latitude": (("scans", "pixels"), data_r.latitude.data),
+        "longitude": (("scans", "pixels"), data_r.longitude.data),
+        "tbs": (("channels", "scans", "pixels"), tbs),
+        "eia": (("channels", "scans", "pixels"), eia),
+        "scan_time": (("scans",), scan_time.data)
+    }
+
+    return xr.Dataset(data)
+
+
+amsr2_noaa = InputSensor(
+    "amsr2_noaa",
+    l1b_gaasp_gw1_amsr2,
+    load_amsr2_noaa_observations
+)
+
 ################################################################################
 # AMSR3
 ################################################################################
@@ -566,7 +667,7 @@ def load_amsr3_observations(data: xr.Dataset) -> xr.Dataset:
         "longitude": (("scans", "pixels"), data_r.longitude.data),
         "tbs": (("channels", "scans", "pixels"), tbs),
         "eia": (("channels", "scans", "pixels"), eia),
-        "scan_time": (("scans",), scan_time)
+        "scan_time": (("scans",), scan_time.data)
     }
 
     return xr.Dataset(data)
@@ -653,7 +754,7 @@ def load_amsr3_noaa_observations(data: xr.Dataset) -> xr.Dataset:
         "longitude": (("scans", "pixels"), data_r.longitude.data),
         "tbs": (("channels", "scans", "pixels"), tbs),
         "eia": (("channels", "scans", "pixels"), eia),
-        "scan_time": (("scans",), scan_time)
+        "scan_time": (("scans",), scan_time.data)
     }
 
     return xr.Dataset(data)

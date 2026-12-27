@@ -30,7 +30,7 @@ from tqdm import tqdm
 LOGGER = logging.getLogger(__file__)
 
 PRODUCT = l2b_corra2022_gpm_dprgmi_v07c
-PRODUCT = l2a_gpmslh_gpm_dpr_v07c
+#PRODUCT = l2a_gpmslh_gpm_dpr_v07c
 
 ######################################################################
 # Arguments
@@ -118,7 +118,6 @@ def find_files(product, year, month, n_retries):
     recs = {}
     failed_days = []
     n_days = calendar.monthrange(year, month)[1]
-    n_days = 1
     for day in range(1, n_days + 1):
         start = datetime(year, month, day)
         try:
@@ -159,7 +158,7 @@ def download_file(rec, destination, n_retries):
 
     for attempt in range(n_retries + 1):
         try:
-            rec.download(destination=destination)
+            rec.get()
             LOGGER.debug("Downloaded %s.", path)
             return path
         except Exception:

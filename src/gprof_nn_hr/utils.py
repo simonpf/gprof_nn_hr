@@ -133,7 +133,6 @@ def extract_scenes(
         ind = np.random.choice(valid_inds)
         scan_cntr, pixel_cntr = valid[ind]
 
-
         if offset is not None:
             lower_bound = scan_cntr - offset
             upper_bound = scan_cntr + offset
@@ -159,6 +158,7 @@ def extract_scenes(
             }
         ]
         if (subscene.scans.size < n_scans) or (subscene.pixels.size < n_pixels):
+            valid_inds.remove(ind)
             continue
 
         n_valid = get_valid(subscene).sum()

@@ -57,9 +57,16 @@ def extract_training_data(
     time_range = TimeRange(start_time, end_time)
     input_index = penv.get_index(input_sensor.pansat_product)
     input_index = input_index.subset(time_range=time_range)
+    LOGGER.info("Found %s input granules.", len(input_index))
     reference_index = penv.get_index(reference_sensor.pansat_product)
     reference_index = reference_index.subset(time_range=time_range)
-    matches = find_matches(input_index, reference_index, time_diff=np.timedelta64(10, "m"))
+    LOGGER.info("Found %s reference granules.", len(reference_index))
+
+    matches = find_matches(
+        input_index,
+        reference_index,
+        time_diff=np.timedelta64(15, "m")
+    )
     for mtch in matches:
         try:
             input_granule, ref_granules = mtch
@@ -67,22 +74,34 @@ def extract_training_data(
             input_obs = input_sensor.load_observations(input_data)
             ref_granule = merge_granules(list(ref_granules))[0]
             collocation = reference_sensor.load_targets(ref_granule, input_obs)
-        except (ValueError, RuntimeError) as exc:
+        except Exception as exc:
             LOGGER.exception(
                 "Encounterred an error when processing match %s",
                 mtch
             )
             continue
 
-        collocation = merged_ir.add_merged_ir(collocation)
-
+        try:
+            collocation = merged_ir.add_merged_ir(collocation)
+        except Exception as exc:
+            LOGGER.exception(
+                "Encounterred an error when adding IR observations to match %s.",
+                mtch
+            )
+            continue
 
         scenes = extract_scenes(
             collocation,
             n_scans=128,
             n_pixels=128,
-            min_valid=20,
-            overlapping=True
+            min_valid=10,
+            overlapping=True,
+            offset=32
+        )
+        LOGGER.info(
+            "Extracted %s training scenes from %s.",
+            len(scenes),
+            input_granule
         )
 
         date = input_granule.time_range.start
@@ -90,6 +109,9 @@ def extract_training_data(
         fname = f"{input_sensor.name}_{reference_sensor.name}_{date_str}"
 
         for ind, scene in enumerate(scenes):
+            for var in scene:
+                scene[var].encoding = {"zlib": True}
+
             output_fname = fname + f"_{ind:03}.nc"
             scene.to_netcdf(output_path / output_fname)
 
@@ -125,5 +147,5 @@ def cli(
             reference_sensor,
             start_time,
             end_time,
-            output_dir
+            output_dir,
         )

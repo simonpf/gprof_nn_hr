@@ -12,6 +12,10 @@ Each folder contains one NetCDF file per 128 x 128 training scene, as written by
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
+import cartopy.crs as ccrs
+from matplotlib.gridspec import GridSpec
+import matplotlib.pyplot as plt
+
 import numpy as np
 import torch
 from torch.utils.data import Dataset, get_worker_info
@@ -22,7 +26,18 @@ import xarray as xr
 INPUTS = ("tbs", "eia")
 
 #: Default target variables.
-TARGETS = ("surface_precip",)
+SURFACE_TARGETS = (
+    "surface_rain",
+    "surface_snow",
+)
+
+PROFILE_TARGETS = (
+    "ice_water_content",
+    "rain_water_content",
+    "snow_water_content",
+    "liquid_water_content",
+    "latent_heating",
+)
 
 
 class GPROFNNHRDataset(Dataset):
@@ -352,3 +367,49 @@ def plot_sample(x: Dict[str, torch.Tensor], y: Dict[str, torch.Tensor]):
         ax.set_title(f"Channel {ind}")
     fig.colorbar(mesh, ax=axs, label="Tb (K)", shrink=0.5)
     return fig, axs
+
+
+def plot_earth_care_sample(path: Path) -> plt.Figure:
+    """
+    Visualize EarthCARE trainining sample.
+
+    Args:
+        path: The path pointing to the sample file.
+
+    Return:
+        A matplotlib.Figure containing the visualization.
+
+    """
+    fig = plt.figure(figsize=(12, 6))
+    gs = GridSpec(1, 2)
+
+
+    # Top View
+    ax = fig.add_subplot(gs[0, 0])
+
+    smpl = xr.load_dataset(path)
+
+    lons = smpl.longitude.data
+    lats = smpl.latitude.data
+    tbs = smpl.tbs.data
+    surface_rain = smpl.surface_rain.data
+    surface_snow = smpl.surface_snow.data
+
+    valid = np.isfinite(smpl.liquid_water_content).any("height")
+    scans, pixels = np.where(valid.data)
+    profiles = xr.Dataset({
+        "scans": (("profiles",), scans),
+        "pixels": (("profiles",), pixels)
+    })
+    swath = smpl.isel(scans=profiles.scans, pixels=profiles.pixels)
+
+    ax.pcolormesh(lons, lats, tbs[8], cmap="Greys")
+    ax.contour(lons, lats, np.isfinite(surface_rain), colors='red')
+    ax.contour(lons, lats, np.isfinite(surface_snow), colors='blue', linestyles="--", alpha=0.5)
+
+    ax.scatter(swath.longitude, swath.latitude)
+
+    # Swath
+
+    ax = fig.add_subplot(gs[0, 1])
+    ax.pcolormesh(swath.liquid_water_content.T)
