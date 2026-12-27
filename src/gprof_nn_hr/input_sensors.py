@@ -4,8 +4,9 @@ gprof_nn_hr.input_sensors
 
 Defines the sensors supported by the high-resolution GPROF retrieval.
 """
+from copy import copy
 from pathlib import Path
-from typing import Callable
+from typing import Callable, List
 
 import numpy as np
 from pansat.products import Product
@@ -148,6 +149,22 @@ class InputSensor:
         global _ALL_SENSORS
         _ALL_SENSORS[self.name] = self
 
+    def matches(self, path: Path) -> bool:
+        """
+        Check if input file matches given input sensor.
+        """
+        return self.pansat_product.matches(path)
+
+    def load_observations_from_file(self, path: Path) -> xr.Dataset:
+        """
+        Load observations from file.
+
+        This uses the Pansat product definition to load the raw data into an xarray.Dataset
+        and then preprocesses the observations using the sensor's load_observation method..
+        """
+        data = self.pansat_product.open(path)
+        return self.load_observations(data)
+
 
 def get_input_sensor(name: str) -> InputSensor:
     """
@@ -165,6 +182,15 @@ def get_input_sensor(name: str) -> InputSensor:
         )
     return _ALL_SENSORS[name]
 
+
+def get_all_sensors() -> List[InputSensor]:
+    """
+    Retrieve list of all known input sensors.
+
+    Return
+        A list containing all known input sensors.
+    """
+    return copy(_ALL_SENSORS)
 
 
 def _mask_fill_values(var: xr.Variable) -> np.ndarray:
