@@ -17,7 +17,8 @@ from pansat.products.satellite.gpm import (
     l1c_xcal2021v_f18_ssmis_v08a,
     l1c_xcal2016v_gcomw1_amsr2_v08a,
     l1c_xcal2026v_gosatgw_amsr3_v08a,
-    l1c_xcal2026v_gosatgw_amsr3_parv821
+    l1c_xcal2026v_gosatgw_amsr3_parv821,
+    l1c_xcal2026v_wsfm1_mwi_v08a,
 )
 from pansat.products.satellite.noaa.gaasp import (
     l1b_gaasp_gw1_amsr2,
@@ -57,6 +58,17 @@ SLOT_MAPS = {
         12: (3, 1),
         13: (3, 2),
         14: (3, 3),
+    },
+    "mwi": {
+        0: (1, 0),
+        1: (1, 1),
+        2: (2, 0),
+        3: (2, 1),
+        4: (3, 0),
+        6: (4, 0),
+        7: (4, 1),
+        8: (5, 0),
+        9: (5, 1),
     },
     "amsr2": {
         0: (1, 0),
@@ -790,4 +802,54 @@ amsr3_noaa = InputSensor(
     "amsr3_noaa",
     l1b_gaasp_ggw_amsr3,
     load_amsr3_noaa_observations
+)
+
+################################################################################
+# AMSR3
+################################################################################
+
+
+def load_mwi_observations(data: xr.Dataset) -> xr.Dataset:
+    """
+    Read MWI L1C observations and upsample to ~6 km along-swath resolution.
+
+    Args:
+        data: The xarray.Dataset containing the loaded observations.
+
+    Return:
+        An xarray.Dataset containing the brightness temperatures and incidence
+        angles at ~5km along-swath resolution.
+    """
+    n_pixels = data.pixels_s1.size
+    scan_time = data.scan_time
+    data =  remap_swaths(data, target_swath=1)
+
+    n_scans = data.scans.size
+    scans_u = np.linspace(0, n_scans - 1, 3 * n_scans - 2)
+    data = data.interp(scans=scans_u)
+    scan_time = scan_time.astype("uint64").interp(scans=scans_u, method="nearest")
+    scan_time = scan_time.astype("datetime64[ns]")
+
+    shape = data["tbs_s1"].data.shape[:2]
+    tbs = np.nan * np.zeros((15,) + shape, dtype="float32")
+    eia = np.nan * np.zeros((15,) + shape, dtype="float32")
+
+    for slot, (swath, chan) in SLOT_MAPS["mwi"].items():
+        tbs[slot] = data[f"tbs_s{swath}"][..., chan]
+        eia[slot] = data[f"incidence_angle_s{swath}"]
+
+    data = {
+        "latitude": (("scans", "pixels"), data.latitude.data),
+        "longitude": (("scans", "pixels"), data.longitude.data),
+        "tbs": (("channels", "scans", "pixels"), tbs),
+        "eia": (("channels", "scans", "pixels"), eia),
+        "scan_time": (("scans", scan_time.data)),
+    }
+    return xr.Dataset(data)
+
+
+mwi = InputSensor(
+    "mwi",
+    l1c_xcal2026v_wsfm1_mwi_v08a,
+    load_mwi_observations
 )
