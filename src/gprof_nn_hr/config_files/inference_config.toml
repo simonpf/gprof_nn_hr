@@ -1,0 +1,41 @@
+input_loader = "gprof_nn_hr.retrieval.GPROFNNHRInputLoader"
+batch_size = 16
+tile_size = [128]
+spatial_overlap = 32
+wrap_columns = false
+
+[retrieval_output.surface_rain]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.surface_snow]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.surface_rain_ec]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.surface_snow_ec]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.ice_water_content]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.rain_water_content]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.rain_water_content_ec]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.liquid_water_content]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.liquid_water_content_ec]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.snow_water_content]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.latent_heating]
+surface_precip = "ExpectedValue"
+
+[retrieval_output.precip_type]
+surface_precip = "ClassProbability"
